@@ -1,0 +1,15 @@
+/out/
+/assets/signals
+/.firecrawl/
+__pycache__/
+*.apk
+*.idsig
+*.class
+*.p12
+*.jks
+*.keystore
+*.pem
+.env*
+pass
+/diagnostics/*
+!/diagnostics/*.notes.md
