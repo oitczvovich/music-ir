@@ -1,0 +1,12 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+ android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
+ <ImageButton android:id="@+id/quick_prev" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+  android:layout_marginHorizontal="2dp" android:padding="8dp" android:scaleType="fitCenter" android:clickable="true"
+  android:contentDescription="FiiO: предыдущий трек" android:background="@drawable/quick_bg" android:src="@drawable/ir_cdprev" />
+ <ImageButton android:id="@+id/quick_next" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+  android:layout_marginHorizontal="2dp" android:padding="8dp" android:scaleType="fitCenter" android:clickable="true"
+  android:contentDescription="FiiO: следующий трек" android:background="@drawable/quick_bg" android:src="@drawable/ir_cdnext" />
+ <ImageButton android:id="@+id/quick_down" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+  android:layout_marginHorizontal="2dp" android:padding="8dp" android:scaleType="fitCenter" android:clickable="true"
+  android:contentDescription="Denon: тише на один шаг" android:background="@drawable/quick_bg" android:src="@drawable/ir_down" />
+</LinearLayout>

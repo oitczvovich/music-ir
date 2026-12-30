@@ -91,10 +91,35 @@ public class PlayerPanel extends Activity {
  void infrared(){}
  void training(){}
  final String[] modes={"Авто","AIMP","FiiO Music"};
+ private void quickSettings(){
+  boolean active=QuickRemote.enabled(this);
+  AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("Мини-пульт на экране блокировки")
+   .setMessage("Назад и Далее переключают треки на FiiO. Тише — один шаг на Denon через ИК. Кнопки будут доступны любому, кто держит телефон, если Android разрешает показ уведомлений на заблокированном экране.")
+   .setNegativeButton("Отмена",null).setPositiveButton(active?"Выключить":"Включить",(d,i)->{
+    if(active){QuickRemote.set(this,false);return;}
+    if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0){
+     requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},74);return;
+    }
+    if(!getSystemService(NotificationManager.class).areNotificationsEnabled()){notificationSettings();return;}
+    QuickRemote.set(this,true);
+   });
+  b.setNeutralButton("Уведомления",(d,i)->notificationSettings()).show();
+ }
+ private void notificationSettings(){
+  try{startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));}
+  catch(RuntimeException e){toast("Разреши уведомления в настройках Android");}
+ }
+ @Override public void onRequestPermissionsResult(int code,String[] names,int[] grants){
+  super.onRequestPermissionsResult(code,names,grants);
+  if(code==74&&!receiver()){
+   if(grants.length>0&&grants[0]==0)QuickRemote.set(this,true);
+   else toast("Для мини-пульта разреши уведомления в настройках Android");
+  }
+ }
  void settings(){
   new AlertDialog.Builder(this).setTitle("Музыкальный уголок").setItems(new String[]{
-   "Bluetooth · "+(peer==null?"Выбрать FiiO":peer),"Проигрыватель · "+modes[selected],"Обновить трек","Обучение ИК-пульта","Оформление · "+looks[deck?1:0]},(d,i)->{
-   if(i==0)pick();else if(i==2)send(0);else if(i==3)training();else if(i==4)appearance();
+   "Bluetooth · "+(peer==null?"Выбрать FiiO":peer),"Проигрыватель · "+modes[selected],"Обновить трек","Обучение ИК-пульта","Оформление · "+looks[deck?1:0],"Мини-пульт · "+(QuickRemote.enabled(this)?"включён":"выключен")},(d,i)->{
+   if(i==0)pick();else if(i==2)send(0);else if(i==3)training();else if(i==4)appearance();else if(i==5)quickSettings();
    else new AlertDialog.Builder(this).setTitle("Проигрыватель").setSingleChoiceItems(modes,selected,(a,n)->{
     selected=n;getSharedPreferences("PlayerPanel",0).edit().putInt("mode",n).apply();a.dismiss();reset();
    }).show();
@@ -372,6 +397,15 @@ public class PlayerPanel extends Activity {
    });
   },"MusicIR request").start();
  }
- protected void onResume(){super.onResume();visible=true;refresh.run();}
- protected void onPause(){visible=false;ui.removeCallbacks(refresh);if(!receiver())reset();super.onPause();}
+ static PlayerPanel activePanel;
+ protected void onResume(){super.onResume();visible=true;refresh.run();
+  if(!receiver()){
+   activePanel=this;
+   if(QuickRemote.enabled(this))QuickRemote.show(this);
+   else if(!QuickRemote.prefs(this).getBoolean("quickOffered",false)){
+    QuickRemote.prefs(this).edit().putBoolean("quickOffered",true).apply();quickSettings();
+   }
+  }
+ }
+ protected void onPause(){if(activePanel==this)activePanel=null;visible=false;ui.removeCallbacks(refresh);if(!receiver())reset();super.onPause();}
 }
