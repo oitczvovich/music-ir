@@ -16,7 +16,28 @@ public class Main extends PlayerPanel {
  int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  TextView label(String t,int size,int color,int margin){TextView v=new TextView(this);v.setText(t);v.setTextSize(size);v.setTextColor(color);v.setPadding(0,dp(wide?3:margin),0,dp(wide?2:6));body.addView(v);return v;}
  TextView status;
- long irNext;
+ final IrGate gate=new IrGate();
+ TextView teacStatus;
+ int attempts;
+ boolean emit(String key,String title,boolean held){
+  boolean cd=key.startsWith("cd")&&!key.equals("cd")||key.equals("trial803601fe");
+  TextView label=cd?teacStatus:status;
+  String prefix=(cd?"TEAC":"DENON")+"  /  "+title+"  #"+(++attempts)+" · ";
+  long start=SystemClock.elapsedRealtime();
+  long wait=held?0:gate.waitMs(key,start);
+  if(wait>0){
+   label.setText(prefix+"пропуск "+wait+" мс");
+   android.util.Log.i("MusicIRKey",key+" skipped ms="+wait);return false;
+  }
+  android.util.Log.i("MusicIRKey",key+" begin held="+held);
+  try{ir.transmit(38000,signals.get(key));}
+  catch(RuntimeException e){
+   label.setText(prefix+"ошибка ИК");android.util.Log.e("MusicIRKey",key+" failed",e);return false;
+  }
+  long elapsed=SystemClock.elapsedRealtime()-start;
+  label.setText(prefix+"ИК "+elapsed+" мс");
+  android.util.Log.i("MusicIRKey",key+" returned ms="+elapsed);return true;
+ }
  final VolumeHold hold=new VolumeHold();
 
  Runnable repeat;
@@ -31,39 +52,56 @@ public class Main extends PlayerPanel {
   });
   b.setOnLongClickListener(v->{
    stopHold();if(!b.isPressed()||!hold.start(key))return true;
-   repeat=new Runnable(){int count;
+   repeat=new Runnable(){
     public void run(){
      if(this!=repeat||!b.isPressed()||!b.hasWindowFocus()||!b.isShown())return;
      if(!hold.take()){status.setText("Для продолжения нажми заново");stopHold();return;}
-     try{ir.transmit(38000,signals.get(key));status.setText("DENON   /   "+title+"  ·  "+(++count));}
-     catch(RuntimeException e){stopHold();status.setText("Ошибка ИК: "+e.getMessage());return;}
+     if(!emit(key,title,true)){stopHold();return;}
      ui.postDelayed(this,180);
     }
    };repeat.run();return true;
   });
  }
 
+ final class SymbolButton extends Button {
+  private final android.graphics.drawable.Drawable icon;
+  SymbolButton(int resource,String description){
+   super(Main.this);
+   icon=getDrawable(resource).mutate();
+   setContentDescription(description);
+  }
+  @Override protected void onDraw(android.graphics.Canvas canvas){
+   super.onDraw(canvas);
+   int size=Math.min(icon.getIntrinsicWidth(),Math.min(getWidth(),getHeight()));
+   int x=(getWidth()-size)/2,y=(getHeight()-size)/2;
+   icon.setBounds(x,y,x+size,y+size);icon.draw(canvas);
+  }
+ }
  void row(String... items){
   LinearLayout line=new LinearLayout(this);body.addView(line);
   for(int j=0;j<items.length;j+=2){
-   String key=items[j],title=items[j+1];Button b=new Button(this);
-   b.setText(title);b.setTextSize(items.length>6?13:15);b.setTextColor(white);b.setAllCaps(false);b.setPadding(0,0,0,0);
+   String key=items[j],title=items[j+1];int symbol=getResources().getIdentifier("ir_"+key,"drawable",getPackageName());
+   Button b=symbol==0?new Button(this):new SymbolButton(symbol,(key.startsWith("cd")||key.startsWith("trial")?"TEAC: ":"Denon: ")+title);
+   if(symbol==0){b.setText(title);b.setTextSize(items.length>6?13:15);}
+   b.setTextColor(white);b.setAllCaps(false);b.setPadding(0,0,0,0);
    GradientDrawable g=new GradientDrawable();g.setCornerRadius(dp(deck?6:11));
    boolean vol=key.equals("up")||key.equals("down");
    g.setColor(deck?(vol?0xffe8bc83:0xff363739):(vol?0xff384757:0xff283440));
    if(deck&&vol)b.setTextColor(0xff241e17);
-   if(key.equals("mute"))b.setTextColor(amber);
+   if(key.equals("power")){
+    b.setTextColor(0xffffad96);
+    b.setContentDescription("Denon: включить или перевести в режим ожидания");
+    b.setTooltipText("Denon · Вкл / Ожидание");
+   }
    if(key.equals("cdplay"))b.setTextColor(0xff73e0c3);
+   if(b instanceof SymbolButton)((SymbolButton)b).icon.setTint(b.getCurrentTextColor());
    b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33ffffff),g,null));
    b.setEnabled(ready&&signals.containsKey(key));b.setAlpha(b.isEnabled()?1f:0.4f);
    b.setOnClickListener(v->{
-    if(SystemClock.elapsedRealtime()<irNext)return;
-    irNext=SystemClock.elapsedRealtime()+350;
-    try{ir.transmit(38000,signals.get(key));b.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);}
-    catch(RuntimeException e){status.setText("Ошибка ИК: "+e.getMessage());}
+    if(emit(key,title,false))b.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
    });
    if(key.equals("up")||key.equals("down"))volume(b,key,title);
-   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(48),1);lp.setMargins(dp(2),dp(2),dp(2),dp(2));line.addView(b,lp);
+   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(48),vol?1.5f:1f);lp.setMargins(dp(2),dp(2),dp(2),dp(2));line.addView(b,lp);
   }
  }
  @Override void training(){
@@ -91,7 +129,7 @@ public class Main extends PlayerPanel {
   body=card(parent,false);
   status=label(ready?"DENON   /   Усилитель":"Нет доступа к 38 кГц",14,deck?white:amber,3);
   status.setSingleLine(true);
-  row("down","− Тише","mute","Mute","up","Громче +");
+  row("power","Питание","down","Тише","up","Громче");
   row("cd","CD","phono","Phono","aux","AUX","bt","Bluetooth");
   if(!deck)disc(parent);
   body=parent;
@@ -99,8 +137,8 @@ public class Main extends PlayerPanel {
  }
  void disc(LinearLayout parent){
   body=card(parent,false);
-  label("TEAC   /   AD-850   ·   CD",14,deck?white:amber,3);
-  row("cdplay","▶ Старт","trial803601fe","Ⅱ Пауза","cdstop","■ Стоп");
-  row("cdprev","⏮ Назад","cdnext","⏭ Далее","cdtray","⏏ Лоток");
+  teacStatus=label("TEAC   /   AD-850   ·   CD",14,deck?white:amber,3);teacStatus.setSingleLine(true);
+  row("cdprev","Назад","cdplay","Старт","trial803601fe","Пауза",
+      "cdnext","Далее","cdstop","Стоп","cdtray","Лоток");
  }
 }

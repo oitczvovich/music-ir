@@ -1,7 +1,7 @@
 from pathlib import Path
 signals={}
 text=next(Path('codes').glob('Denon*')).read_text()
-for key,name in [('down','Vol_dn'),('up','Vol_up'),('mute','Mute')]:
+for key,name in [('down','Vol_dn'),('up','Vol_up'),('mute','Mute'),('power','Power')]:
     block=text.split('name: '+name+'\n')[1].split('#')[0]
     assert 'frequency: 38000' in block
     signals[key]=list(map(int,block.split('data: ')[1].splitlines()[0].split()))+[10000]

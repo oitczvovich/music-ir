@@ -1,6 +1,34 @@
 package local.music.irtest;
-import java.util.UUID;
+import java.util.*;
 final class RemotePolicy {
+ static final int LIMIT=5;
+ static boolean allow(Set<String> ids,String id){
+  return id!=null&&!id.isEmpty()&&ids.size()<LIMIT&&ids.add(id);
+ }
+ static Set<String> restore(Set<String> saved,String legacy){
+  Set<String> result=new LinkedHashSet<>();
+  if(saved==null)allow(result,legacy);else for(String id:saved)allow(result,id);
+  return result;
+ }
+ static final class Connections<T>{
+  private final Map<String,T> active=new HashMap<>();
+  private Set<String> trusted;
+  private boolean closed;
+  Connections(Set<String> ids){trusted=restore(ids,null);}
+  synchronized boolean open(String id,boolean bonded,T socket){
+   if(closed||!bonded||!trusted.contains(id)||active.containsKey(id))return false;
+   active.put(id,socket);return true;
+  }
+  synchronized boolean current(String id,T socket){return !closed&&active.get(id)==socket;}
+  synchronized void remove(String id,T socket){if(current(id,socket))active.remove(id);}
+  synchronized int size(){return active.size();}
+  synchronized List<T> update(Set<String> ids){
+   trusted=restore(ids,null);List<T> removed=new ArrayList<>();
+   for(String id:new ArrayList<>(active.keySet()))if(!trusted.contains(id))removed.add(active.remove(id));
+   return removed;
+  }
+  synchronized List<T> shutdown(){closed=true;return update(Collections.emptySet());}
+ }
  static final UUID SERVICE=UUID.fromString("8d414cd8-1c70-4e27-ba13-0df8aeb7a06e");
  static final int MAGIC=0x4d495203;
  static final int ART_MAGIC=0x4d495204,MAX_ART=65536;

@@ -3,6 +3,15 @@ final class PanelData {
  final String title,by,count,source;
  final boolean playing;
  static int theme(String s){return "deck".equals(s)?1:0;}
+ static int sleeveDp(boolean wide,int width,int height){
+  int column=wide?width/2:width;
+  int cap=wide?Math.min(104,column-214):Math.min(152,column-192);
+  return Math.max(wide?70:84,Math.min(cap,height-(wide?216:578)));
+ }
+ static String creditLines(String credit){
+  int separator=credit.indexOf(" · ");
+  return separator<0?credit:credit.substring(0,separator)+"\n"+credit.substring(separator+3);
+ }
  PanelData(String msg){
   String[] lines=msg.split("\n",-1);String sep=" · Очередь: ";int cut=lines[0].lastIndexOf(sep);
   int i=cut>=0&&lines.length>2?1:0;

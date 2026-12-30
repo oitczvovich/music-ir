@@ -27,7 +27,7 @@ public class PlayerPanel extends Activity {
  volatile BluetoothSocket current;
  final Handler ui=new Handler(Looper.getMainLooper());
  final Runnable refresh=new Runnable(){public void run(){if(!visible)return;
-  if(receiver())local.setText(PlayerService.status);
+  if(receiver())local.setText(PlayerService.summary());
   else {
    tick();
    if(peer!=null&&!busy&&SystemClock.elapsedRealtime()>=next)send(0);
@@ -85,7 +85,7 @@ public class PlayerPanel extends Activity {
   }
  }
  void showTrack(String msg){
-  full=msg;PanelData data=new PanelData(msg);spinning=data.playing;updateSleeve();info.setText(data.title.isEmpty()?"FiiO":data.title);by.setText(data.by);source.setText(data.source);
+  full=msg;PanelData data=new PanelData(msg);spinning=data.playing;updateSleeve();info.setText(data.title.isEmpty()?"FiiO":data.title);by.setText(!wide&&by.getMaxLines()>2?PanelData.creditLines(data.by):data.by);source.setText(data.source);
   playKey.setText(data.playing?"Ⅱ":"▶");queueKey.setText(data.count.isEmpty()?"Очередь":"Очередь · "+data.count);
  }
  void infrared(){}
@@ -145,15 +145,18 @@ public class PlayerPanel extends Activity {
    source=text(top,"",12,deck?0xffe6c594:0xffa6c9c5);source.setGravity(Gravity.RIGHT);source.setLayoutParams(new LinearLayout.LayoutParams(0,-2,4));
    if(wide)tile(top,"⚙","Настройки",0,1,this::settings);
    else top.setMinimumHeight(dp(30));
-   LinearLayout track=strip();track.setGravity(Gravity.CENTER_VERTICAL);int size=wide?70:84;
+   LinearLayout track=strip();track.setGravity(Gravity.CENTER_VERTICAL);   android.content.res.Configuration viewport=getResources().getConfiguration();
+   int size=PanelData.sleeveDp(wide,viewport.screenWidthDp,viewport.screenHeightDp);
    sleeve=new FrameLayout(this);discView=new Record();coverView=new ImageView(this);coverView.setScaleType(ImageView.ScaleType.FIT_CENTER);
    sleeve.addView(discView,-1,-1);sleeve.addView(coverView,-1,-1);
    sleeve.setOnClickListener(v->{if(artKey.isEmpty()){toast("У трека нет обложки");return;}preferDisc=!preferDisc;updateSleeve();});
    if(deck){android.graphics.drawable.GradientDrawable screen=new android.graphics.drawable.GradientDrawable();screen.setColor(0xff151610);screen.setCornerRadius(dp(6));track.setBackground(screen);}
    else track.addView(sleeve,dp(size),dp(size));
    LinearLayout words=new LinearLayout(this);words.setOrientation(LinearLayout.VERTICAL);words.setPadding(dp(10),0,dp(6),0);track.addView(words,new LinearLayout.LayoutParams(0,-2,1));
-   info=text(words,"",wide?18:20,deck?0xffffca7c:0xfff1f3f5);info.setTypeface(null,1);
-   by=text(words,"",14,deck?0xffdbbb89:0xffb5c9ca);by.setSingleLine(false);by.setMaxLines(2);by.setPadding(0,dp(4),0,0);
+   boolean roomy=!wide&&size>=128;
+   info=text(words,"",wide?18:roomy?22:20,deck?0xffffca7c:0xfff1f3f5);info.setTypeface(null,1);
+   if(roomy){info.setSingleLine(false);info.setMaxLines(2);info.setHyphenationFrequency(0);}
+   by=text(words,"",roomy?16:14,deck?0xffdbbb89:0xffb5c9ca);by.setSingleLine(false);by.setMaxLines(roomy?3:2);by.setPadding(0,dp(roomy?7:4),0,0);
    if(deck)track.addView(sleeve,dp(size),dp(size));track.setMinimumHeight(dp(wide?80:100));
    track.setOnClickListener(v->new AlertDialog.Builder(this).setMessage(full).setPositiveButton("ОК",null).show());
    bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);
@@ -171,12 +174,12 @@ public class PlayerPanel extends Activity {
    body=layout.right;infrared();reset();return;
   }
   label("FiiO  /  Bluetooth").setTextSize(24);
-  device=label(peer==null?"Сначала свяжи устройства в настройках Bluetooth.":"Выбрано: "+peer);
-  button("Выбрать сопряжённое устройство",this::pick);
-  label("На FiiO · выбери телефон").setTextColor(0xffffbc70);local=label("");
+  device=label("");showPhones();
+  button("Доверенные телефоны · до 5",this::pick);
+  label("Отметь свои телефоны. Список можно менять без остановки приёма.").setTextColor(0xffffbc70);local=label("");
   label("Для управления медиасессиями Android требует доступ к уведомлениям. Он даёт широкий доступ. Приложение не читает содержимое уведомлений.");
   button("Настроить доступ на FiiO",()->{try{startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));}catch(Exception e){toast("Открой доступ к уведомлениям в настройках Android");}});
-  button("Включить приём от выбранного телефона",this::enable);
+  button("Включить приём",this::enable);
   button("Отключить приём",()->{stopService(new Intent(this,PlayerService.class));});
  }
  void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
@@ -185,18 +188,53 @@ public class PlayerPanel extends Activity {
   if(Build.VERSION.SDK_INT>=31&&checkSelfPermission("android.permission.BLUETOOTH_CONNECT")!=0){requestPermissions(new String[]{"android.permission.BLUETOOTH_CONNECT"},31);return false;}
   if(!adapter.isEnabled()){toast("Включи Bluetooth в настройках");return false;}return true;
  }
- void pick(){if(!ready())return;if(!receiver())reset();
+ Set<String> phones(){
+  SharedPreferences prefs=getSharedPreferences("PlayerPanel",0);
+  return RemotePolicy.restore(prefs.getStringSet("phones",null),peer);
+ }
+ void showPhones(){
+  Set<String> ids=phones();StringBuilder text=new StringBuilder("Доверенные: "+ids.size()+" / "+RemotePolicy.LIMIT);
+  for(String id:ids){
+   String name=null;
+   try{if(adapter!=null)name=adapter.getRemoteDevice(id).getName();}catch(RuntimeException ignored){}
+   text.append("\n").append(name==null?id:name);
+  }
+  device.setText(text.toString());
+ }
+ void choosePhones(){
+  Set<String> selectedIds=phones();List<BluetoothDevice> list=new ArrayList<>(adapter.getBondedDevices());
+  if(list.isEmpty()){toast("Сначала создай пару в настройках Bluetooth");return;}
+  String[] names=new String[list.size()];boolean[] checked=new boolean[list.size()];
+  Set<String> bonded=new HashSet<>();
+  for(int j=0;j<list.size();j++){
+   BluetoothDevice d=list.get(j);String id=d.getAddress();bonded.add(id);
+   names[j]=d.getName()+" · "+id;checked[j]=selectedIds.contains(id);
+  }
+  selectedIds.retainAll(bonded);
+  new AlertDialog.Builder(this).setTitle("Доверенные телефоны · до 5")
+   .setMultiChoiceItems(names,checked,(dialog,j,on)->{
+    String id=list.get(j).getAddress();
+    if(!on)selectedIds.remove(id);
+    else if(!RemotePolicy.allow(selectedIds,id)){
+     checked[j]=false;((AlertDialog)dialog).getListView().setItemChecked(j,false);toast("Можно выбрать до 5 телефонов");
+    }
+   }).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",(d,j)->{
+    getSharedPreferences("PlayerPanel",0).edit().putStringSet("phones",new HashSet<>(selectedIds)).apply();
+    PlayerService.applyPhones(selectedIds);showPhones();
+   }).show();
+ }
+ void pick(){if(!ready())return;if(receiver()){choosePhones();return;}reset();
   if(!PlayerService.status.startsWith("Приёмник выключен")&&!PlayerService.status.startsWith("Приёмник остановлен")){toast("Сначала отключи приём");return;}
   ArrayList<BluetoothDevice> devices=new ArrayList<>(adapter.getBondedDevices());String[] names=new String[devices.size()];
   if(names.length==0){toast("Сначала создай пару в настройках Bluetooth");return;}
   for(int j=0;j<names.length;j++)names[j]=devices.get(j).getName()+" · "+devices.get(j).getAddress();
   new AlertDialog.Builder(this).setTitle("Доверенное устройство").setItems(names,(d,j)->{peer=devices.get(j).getAddress();device.setText(names[j]);getSharedPreferences("PlayerPanel",0).edit().putString("peer",peer).apply();if(!receiver())reset();}).show();
  }
- void enable(){if(!ready())return;if(peer==null){toast("Выбери телефон");return;}
+ void enable(){if(!ready())return;if(phones().isEmpty()){toast("Выбери телефон");return;}
   if(Build.VERSION.SDK_INT>=27&&!getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(new ComponentName(this,SessionAccess.class))){toast("Разреши доступ к уведомлениям на плеере");return;}
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0){requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},33);return;}
   if(!PlayerService.status.startsWith("Приёмник выключен")&&!PlayerService.status.startsWith("Приёмник остановлен")){toast("Сначала отключи приём");return;}
-  startForegroundService(new Intent(this,PlayerService.class).putExtra("peer",peer));
+  startForegroundService(new Intent(this,PlayerService.class));
  }
  void reset(){
   generation++;PlayerService.close(current);current=null;queued=-1;busy=false;next=0;

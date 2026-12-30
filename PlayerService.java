@@ -12,21 +12,33 @@ public final class PlayerService extends Service {
  static volatile String status="Приёмник выключен";
  private volatile boolean stopped;
  private volatile BluetoothServerSocket server;
- private volatile BluetoothSocket client;
+ private static volatile RemotePolicy.Connections<BluetoothSocket> running;
+ private RemotePolicy.Connections<BluetoothSocket> clients;
+ static String summary(){
+  RemotePolicy.Connections<BluetoothSocket> live=running;
+  return status+(live==null?"":" · На связи: "+live.size());
+ }
+ static void applyPhones(java.util.Set<String> phones){
+  RemotePolicy.Connections<BluetoothSocket> live=running;
+  if(live!=null)for(BluetoothSocket s:live.update(phones))close(s);
+ }
  private final ScheduledExecutorService timer=Executors.newSingleThreadScheduledExecutor();
- private String peer;
+
  private AimpLibrary library;
 
  public IBinder onBind(Intent i){return null;}
  static void close(Closeable c){try{if(c!=null)c.close();}catch(IOException ignored){}}
  public int onStartCommand(Intent i,int flags,int startId){
-  if(peer!=null)return START_NOT_STICKY;
+  if(clients!=null)return START_NOT_STICKY;
+  SharedPreferences prefs=getSharedPreferences("PlayerPanel",0);
+  clients=new RemotePolicy.Connections<>(RemotePolicy.restore(prefs.getStringSet("phones",null),prefs.getString("peer",null)));
+  running=clients;
   library=new AimpLibrary(this);
   try{
    for(MediaController c:getSystemService(MediaSessionManager.class).getActiveSessions(new ComponentName(this,SessionAccess.class)))
     if(RemotePolicy.id(c.getPackageName())==1){library.load();break;}
   }catch(RuntimeException ignored){}
-  peer=i.getStringExtra("peer");
+
   NotificationManager nm=getSystemService(NotificationManager.class);
   nm.createNotificationChannel(new NotificationChannel("player","Пульт FiiO",NotificationManager.IMPORTANCE_LOW));
   PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,PlayerPanel.class),PendingIntent.FLAG_IMMUTABLE);
@@ -37,14 +49,21 @@ public final class PlayerService extends Service {
   try(BluetoothServerSocket srv=getSystemService(BluetoothManager.class).getAdapter().listenUsingRfcommWithServiceRecord("MusicIR",RemotePolicy.SERVICE)){
    server=srv;if(stopped)return;status="Приёмник включён";
    while(!stopped){
-    BluetoothSocket socket=srv.accept();client=socket;
-    try(BluetoothSocket s=socket){
-     if(stopped)break;
-     BluetoothDevice from=s.getRemoteDevice();
-     if(!RemotePolicy.accept(peer,from.getAddress(),from.getBondState()==BluetoothDevice.BOND_BONDED))continue;
+    BluetoothSocket socket=srv.accept();
+    BluetoothDevice from=socket.getRemoteDevice();String id=from.getAddress();
+    if(stopped||!clients.open(id,from.getBondState()==BluetoothDevice.BOND_BONDED,socket)){
+     close(socket);continue;
+    }
+    new Thread(()->serve(socket,id),"MusicIR phone").start();
+   }
+  }catch(Exception e){if(!stopped)status="Приёмник остановлен: "+e.getClass().getSimpleName();}
+  finally{stopSelf();}
+ }
+ private void serve(BluetoothSocket socket,String id){
+  try(BluetoothSocket s=socket){
      DataInputStream in=new DataInputStream(s.getInputStream());
      DataOutputStream out=new DataOutputStream(s.getOutputStream());
-     while(!stopped){
+     while(!stopped&&clients.current(id,s)){
      ScheduledFuture<?> deadline=timer.schedule(()->close(s),12,TimeUnit.SECONDS);
      try{
       int magic=in.readInt();boolean art=magic==RemotePolicy.ART_MAGIC;
@@ -55,7 +74,7 @@ public final class PlayerService extends Service {
       MediaMetadata[] snapshot=art&&cmd==0?new MediaMetadata[1]:null;
       String reply;
       try{
-       FutureTask<String> call=new FutureTask<>(()->stopped?"Приём остановлен":dispatch(target,cmd,expected,snapshot));
+       FutureTask<String> call=new FutureTask<>(()->stopped||!clients.current(id,s)||s.getRemoteDevice().getBondState()!=BluetoothDevice.BOND_BONDED?"Приём остановлен":dispatch(target,cmd,expected,snapshot));
        library.main.post(call);
        try{reply=call.get(5,TimeUnit.SECONDS);}catch(Exception e){call.cancel(false);reply="Ошибка обращения к проигрывателю";}
       }catch(SecurityException ex){reply="Проверь доступ к уведомлениям на FiiO";}catch(RuntimeException ex){reply="Ошибка медиасессии";}
@@ -67,10 +86,7 @@ public final class PlayerService extends Service {
       out.flush();
      }finally{deadline.cancel(false); }
      }
-    }catch(IOException ignored){}finally{client=null;}
-   }
-  }catch(Exception e){if(!stopped)status="Приёмник остановлен: "+e.getClass().getSimpleName();}
-  finally{stopSelf();}
+  }catch(IOException|RejectedExecutionException ignored){}finally{clients.remove(id,socket);}
  }
  private static final byte[] EMPTY=new byte[0];
  // Encode only on the RFCOMM worker. Never resolve arbitrary URLs from a session.
@@ -152,5 +168,5 @@ public final class PlayerService extends Service {
   if(text==null)return "";
   return text.subSequence(0,Math.min(text.length(),300)).toString().replace('\t',' ').replace('\n',' ').trim();
  }
- public void onDestroy(){stopped=true;if(library!=null)library.close();close(server);close(client);timer.shutdownNow();if(!status.startsWith("Приёмник остановлен:"))status="Приёмник выключен";super.onDestroy();}
+ public void onDestroy(){stopped=true;if(library!=null)library.close();close(server);if(running==clients)running=null;if(clients!=null)for(BluetoothSocket s:clients.shutdown())close(s);timer.shutdownNow();if(!status.startsWith("Приёмник остановлен:"))status="Приёмник выключен";super.onDestroy();}
 }
