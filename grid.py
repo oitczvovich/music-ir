@@ -1,5 +1,10 @@
-import numpy as np,glob
-A=np.genfromtxt(glob.glob('diagnostics/*58850.csv')[0],delimiter=',');v=A[:,4:];ix=np.where(v.max(1)>9)[0];g=np.split(ix,np.where(np.diff(ix)>2)[0]+1)
+import os
+import numpy as np
+capture=os.environ.get('MUSICIR_CSV','diagnostics/TEAC-CD-Pause-1798577158850.csv')
+A=np.genfromtxt(capture,delimiter=',',ndmin=2)
+if A.shape[1]!=724 or len(A)<4 or not np.isfinite(A[:,4:]).all():
+ raise ValueError('Expected Camera2 CSV: four metadata fields + 720 rows per frame')
+v=A[:,4:];ix=np.where(v.max(1)>9)[0];g=np.split(ix,np.where(np.diff(ix)>2)[0]+1)
 def groups():
  for z in g:
   if len(z) not in [3,4] or z[-1]-z[0]!=len(z)-1:continue
