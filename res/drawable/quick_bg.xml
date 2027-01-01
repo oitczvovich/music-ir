@@ -1,3 +1,5 @@
-<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#5573E0C3">
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:insetLeft="3dp" android:insetRight="3dp" android:insetTop="2dp" android:insetBottom="2dp">
+<ripple android:color="#5573E0C3">
  <item><shape android:shape="rectangle"><solid android:color="#FF253C42"/><corners android:radius="12dp"/></shape></item>
 </ripple>
+</inset>

@@ -53,5 +53,24 @@ final class RemotePolicy {
  }
  static boolean add(CharSequence name){return "Добавить в избранное".contentEquals(name)||"Add to favorites".equalsIgnoreCase(name.toString());}
  static boolean canSave(String expected,String actual,boolean available){return available&&!expected.isEmpty()&&expected.equals(actual);}
- static boolean valid(int cmd){return (cmd>=0&&cmd<=4)||(cmd>=7&&cmd<=16);}
+ static final int LIGHT_MODE=18,LIGHT_STOP=19,LIGHT_MANUAL=20;
+ static boolean lightCommand(int cmd){return cmd>=LIGHT_MODE&&cmd<=LIGHT_MANUAL;}
+ static boolean valid(int cmd){return (cmd>=0&&cmd<=16)||lightCommand(cmd);}
+ static int volumeDirection(int cmd){return cmd==5?-1:cmd==6?1:0;}
+ static LampRhythm.Mode lampMode(String name){
+  for(LampRhythm.Mode mode:LampRhythm.Mode.values())if(mode.name().equals(name))return mode;
+  return null;
+ }
+ static final int SCENE_COUNT=3;
+ static int stepScene(int active,boolean forwards){
+  return active<0||active>=SCENE_COUNT?0:(active+(forwards?1:SCENE_COUNT-1))%SCENE_COUNT;
+ }
+ static String powerAction(String action,boolean lastOn,boolean reactive){return "TOGGLE".equals(action)?(lastOn||reactive?"OFF":"ON"):action;}
+ static boolean deferPower(String action,boolean pending){return pending&&"ON".equals(action);}
+ static boolean needsLightConsent(int cmd,String reply){return lightCommand(cmd)&&cmd!=LIGHT_STOP&&reply!=null&&reply.startsWith("Режим выбран. На FiiO: Лампа → Запустить выбранный → Начать");}
+ static boolean lampRequest(int cmd,String arg){
+  if(cmd==LIGHT_MODE)return lampMode(arg)!=null;
+  if(cmd==LIGHT_STOP)return "".equals(arg);
+  return cmd==LIGHT_MANUAL&&("ON".equals(arg)||"OFF".equals(arg)||"RAINBOW".equals(arg)||"SLOWER".equals(arg)||"FASTER".equals(arg)||"PREV".equals(arg)||"NEXT".equals(arg)||"TOGGLE".equals(arg)||"RESUME".equals(arg));
+ }
 }

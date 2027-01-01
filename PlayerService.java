@@ -89,6 +89,28 @@ public final class PlayerService extends Service {
   }catch(IOException|RejectedExecutionException ignored){}finally{clients.remove(id,socket);}
  }
  private static final byte[] EMPTY=new byte[0];
+ private String light(int cmd,String arg){
+  if(!RemotePolicy.lampRequest(cmd,arg))return "Неизвестная команда лампы";
+  LampBle lamp=LampBle.get();
+  if(cmd==RemotePolicy.LIGHT_MANUAL&&!"RESUME".equals(arg))return lamp.manualLight(this,arg);
+  if(cmd==RemotePolicy.LIGHT_STOP){
+   boolean linked=lamp.connected;lamp.clearAndStopMusic();
+   return linked?"Светомузыка остановлена · команда гашения отправлена":"Светомузыка остановлена · лампа не подключена";
+  }
+  lamp.restoreDevice(this);
+  if(lamp.device==null)return "Сначала выбери лампу на FiiO";
+  boolean selecting=cmd==RemotePolicy.LIGHT_MODE;
+  LampRhythm.Mode mode=selecting?RemotePolicy.lampMode(arg):lamp.rhythmMode(this);
+  if(!lamp.supportsRhythm(mode)){
+   if(lamp.connected)return "Режим недоступен для этой лампы";
+   if(selecting)return "Сначала подключи лампу на FiiO для проверки режима";
+  }
+  if(selecting)lamp.setRhythmMode(this,mode);
+  if(!LampCapture.resumeMusic())return "Режим выбран. На FiiO: Лампа → Запустить выбранный → Начать";
+  if(!lamp.connected)return "Светомузыка ждёт подключения лампы на FiiO";
+  lamp.status="AIMP · "+mode.label;lamp.fire();
+  return "Режим FiiO: "+mode.label;
+ }
  // Encode only on the RFCOMM worker. Never resolve arbitrary URLs from a session.
  private byte[] thumbnail(MediaMetadata m){
   try{
@@ -108,6 +130,7 @@ public final class PlayerService extends Service {
   return EMPTY;
  }
  private String dispatch(int target,int cmd,String expected,MediaMetadata[] snapshot){
+  if(RemotePolicy.lightCommand(cmd))return light(cmd,expected);
 
   MediaSessionManager manager=getSystemService(MediaSessionManager.class);
   MediaController[] list=new MediaController[3];int active=0,playing=0;
@@ -120,6 +143,14 @@ public final class PlayerService extends Service {
   int id=RemotePolicy.choose(target,active,playing);
   if(id==0)return active==3?"Выбери проигрыватель":"Запусти нужный проигрыватель на FiiO";
   MediaController c=list[id]; PlaybackState state=c.getPlaybackState();if(state==null||stopped)return "Нет сеанса";
+  int volume=RemotePolicy.volumeDirection(cmd);
+  if(volume!=0){
+   MediaController.PlaybackInfo info=c.getPlaybackInfo();
+   if(info==null||info.getVolumeControl()==android.media.VolumeProvider.VOLUME_CONTROL_FIXED
+      ||(info.getPlaybackType()==MediaController.PlaybackInfo.PLAYBACK_TYPE_LOCAL&&getSystemService(android.media.AudioManager.class).isVolumeFixed()))
+    return "Громкость FiiO фиксирована на этом выходе";
+   c.adjustVolume(volume,0);return "FiiO · команда отправлена";
+  }
   if(cmd>=8)return id==1?library.handle(c,state,cmd,expected):"Выбери AIMP";
   if(id==1&&cmd==3&&library.next(c))return "Следующий из очереди";
   if(id==1&&cmd==4)library.cancel();

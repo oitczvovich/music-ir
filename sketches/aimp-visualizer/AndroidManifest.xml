@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.music.visualprobe" android:versionCode="1" android:versionName="probe-1">
+  <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="29"/>
+  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+  <application android:allowBackup="false" android:label="AIMP FFT probe">
+    <activity android:name=".Probe" android:exported="true"/>
+  </application>
+</manifest>

@@ -1,12 +1,9 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
- android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
- <ImageButton android:id="@+id/quick_prev" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-  android:layout_marginHorizontal="2dp" android:padding="8dp" android:scaleType="fitCenter" android:clickable="true"
-  android:contentDescription="FiiO: предыдущий трек" android:background="@drawable/quick_bg" android:src="@drawable/ir_cdprev" />
- <ImageButton android:id="@+id/quick_next" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-  android:layout_marginHorizontal="2dp" android:padding="8dp" android:scaleType="fitCenter" android:clickable="true"
-  android:contentDescription="FiiO: следующий трек" android:background="@drawable/quick_bg" android:src="@drawable/ir_cdnext" />
- <ImageButton android:id="@+id/quick_down" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-  android:layout_marginHorizontal="2dp" android:padding="8dp" android:scaleType="fitCenter" android:clickable="true"
-  android:contentDescription="Denon: тише на один шаг" android:background="@drawable/quick_bg" android:src="@drawable/ir_down" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+  <TextView android:id="@+id/quick_title" android:layout_width="match_parent" android:layout_height="17dp" android:gravity="center_vertical" android:maxLines="1" android:ellipsize="end" android:fontFamily="sans-serif-medium" android:textColor="#FFFFFFFF" android:textSize="12sp" android:text="Музыкальный уголок"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="31dp" android:orientation="horizontal" android:gravity="center_vertical">
+    <ImageButton android:id="@+id/quick_prev" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:paddingHorizontal="10dp" android:paddingVertical="5dp" android:scaleType="fitCenter" android:background="@drawable/quick_bg" android:src="@drawable/ir_cdprev" android:contentDescription="Предыдущий трек"/>
+    <ImageButton android:id="@+id/quick_toggle" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:paddingHorizontal="10dp" android:paddingVertical="5dp" android:scaleType="fitCenter" android:background="@drawable/quick_bg" android:src="@drawable/ir_cdplay" android:contentDescription="Воспроизведение или пауза"/>
+    <ImageButton android:id="@+id/quick_next" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:paddingHorizontal="10dp" android:paddingVertical="5dp" android:scaleType="fitCenter" android:background="@drawable/quick_bg" android:src="@drawable/ir_cdnext" android:contentDescription="Следующий трек"/>
+    <Button android:id="@+id/quick_favorite" android:layout_width="42dp" android:layout_height="match_parent" android:padding="0dp" android:textSize="19sp" android:text="☆" android:textColor="#FFFFFFFF" android:background="@drawable/quick_bg" android:contentDescription="Добавить трек в избранное"/>
+  </LinearLayout>
 </LinearLayout>

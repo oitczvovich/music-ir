@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.music.captureprobe" android:versionCode="2" android:versionName="probe-2">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="29" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <queries><package android:name="com.aimp.player" /></queries>
+    <application android:allowBackup="false" android:label="Тест звука AIMP">
+        <activity android:name=".Probe" android:exported="true" />
+        <service android:name=".Probe$Capture" android:exported="false" android:foregroundServiceType="mediaProjection" />
+    </application>
+</manifest>

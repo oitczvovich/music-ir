@@ -133,7 +133,6 @@ public class Main extends PlayerPanel {
   row("cd","CD","phono","Phono","aux","AUX","bt","Bluetooth");
   if(!deck)disc(parent);
   body=parent;
-  if(!wide)text(parent,"Удерживай − или + для регулировки громкости",12,deck?0xffceac7a:dim).setGravity(Gravity.CENTER);
  }
  void disc(LinearLayout parent){
   body=card(parent,false);

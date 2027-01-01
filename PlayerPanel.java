@@ -43,7 +43,7 @@ public class PlayerPanel extends Activity {
   android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{top,bottom});
   bg.setCornerRadius(dp(deck?10:19));bg.setStroke(dp(1),deck?0xff444547:music?0xff31504d:0xff303a45);box.setBackground(bg);
   box.setPadding(dp(8),dp(wide?2:6),dp(8),dp(wide?4:8));
-  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(wide?4:9);parent.addView(box,lp);return box;
+  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(wide?4:5);parent.addView(box,lp);return box;
  }
  TextView text(LinearLayout line,String s,int size,int color){
   TextView v=new TextView(this);v.setText(s);v.setTextColor(color);v.setTextSize(size);v.setSingleLine(true);v.setEllipsize(android.text.TextUtils.TruncateAt.END);line.addView(v);return v;
@@ -94,7 +94,7 @@ public class PlayerPanel extends Activity {
  private void quickSettings(){
   boolean active=QuickRemote.enabled(this);
   AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("Мини-пульт на экране блокировки")
-   .setMessage("Назад и Далее переключают треки на FiiO. Тише — один шаг на Denon через ИК. Кнопки будут доступны любому, кто держит телефон, если Android разрешает показ уведомлений на заблокированном экране.")
+   .setMessage("Название трека, избранное, назад, пауза / пуск и далее. Разверни уведомление для кнопок громкости и Mute усилителя Denon. Если Android показывает уведомление на экране блокировки, трек и кнопки доступны любому, кто держит телефон.")
    .setNegativeButton("Отмена",null).setPositiveButton(active?"Выключить":"Включить",(d,i)->{
     if(active){QuickRemote.set(this,false);return;}
     if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0){
@@ -117,22 +117,59 @@ public class PlayerPanel extends Activity {
   }
  }
  void settings(){
-  new AlertDialog.Builder(this).setTitle("Музыкальный уголок").setItems(new String[]{
-   "Bluetooth · "+(peer==null?"Выбрать FiiO":peer),"Проигрыватель · "+modes[selected],"Обновить трек","Обучение ИК-пульта","Оформление · "+looks[deck?1:0],"Мини-пульт · "+(QuickRemote.enabled(this)?"включён":"выключен")},(d,i)->{
-   if(i==0)pick();else if(i==2)send(0);else if(i==3)training();else if(i==4)appearance();else if(i==5)quickSettings();
+ new AlertDialog.Builder(this).setTitle("Музыкальный уголок").setItems(new String[]{
+  "Bluetooth · "+(peer==null?"Выбрать FiiO":peer),"Проигрыватель · "+modes[selected],"Обновить трек","Лампа","Обучение ИК-пульта","Оформление · "+looks[deck?1:0],"Мини-пульт · "+(QuickRemote.enabled(this)?"включён":"выключен")},(d,i)->{
+  if(i==0)pick();else if(i==2)send(0);else if(i==3){if(receiver())startActivity(new Intent(this,LampPanel.class));else lightMenu();}
+  else if(i==4)training();else if(i==5)appearance();else if(i==6)quickSettings();
    else new AlertDialog.Builder(this).setTitle("Проигрыватель").setSingleChoiceItems(modes,selected,(a,n)->{
     selected=n;getSharedPreferences("PlayerPanel",0).edit().putInt("mode",n).apply();a.dismiss();reset();
    }).show();
   }).show();
  }
+ void lightMenu(){
+  String[] icons={"⏻","◀","▶","⏪︎","⏩︎"};
+  String[] labels={"Питание лампы","Предыдущий режим лампы","Следующий режим лампы","Медленнее","Быстрее"};
+  String[] actions={"TOGGLE","PREV","NEXT","SLOWER","FASTER"};
+  LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+  panel.setPadding(dp(16),dp(8),dp(16),dp(8));
+  LinearLayout row=null;
+  for(int i=0;i<icons.length;i++){
+   if(i==0||i==1||i==3){row=new LinearLayout(this);panel.addView(row);}
+   final String action=actions[i];
+   tile(row,icons[i],labels[i],0xff26423e,1,()->send(RemotePolicy.LIGHT_MANUAL,action)).setTextSize(24);
+  }
+  row=new LinearLayout(this);panel.addView(row);
+  tile(row,"■","Остановить светомузыку",0xff573533,1,()->send(RemotePolicy.LIGHT_STOP));
+  android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
+  new AlertDialog.Builder(this).setTitle("Лампа на FiiO").setView(scroll).setNegativeButton("Закрыть",null)
+   .setNeutralButton("Светомузыка",(menu,which)->lightEffects()).show();
+ }
+ void lightEffects(){
+  LampRhythm.Mode[] modes=LampRhythm.Mode.values();
+  String[] names=new String[modes.length];for(int i=0;i<modes.length;i++)names[i]=modes[i].label;
+  new AlertDialog.Builder(this).setTitle("Эффекты светомузыки").setItems(names,(d,i)->send(RemotePolicy.LIGHT_MODE,modes[i].name())).show();
+ }
  LinearLayout strip(){LinearLayout line=new LinearLayout(this);body.addView(line);return line;}
  Button tile(LinearLayout line,String text,String desc,int color,float weight,Runnable action){
-  Button b=text.isEmpty()?new OrderButton():new Button(this);b.setText(text);b.setTextSize(text.length()>4?14:19);b.setTextColor(0xfff1f3f5);
+  boolean powerIcon="⏻".equals(text);
+  Button b=powerIcon?new LampPowerButton():text.isEmpty()?new OrderButton():new Button(this);b.setText(powerIcon?"":text);b.setTextSize(text.length()>4?14:19);b.setTextColor(powerIcon?0xffffad96:0xfff1f3f5);
   b.setContentDescription(desc);b.setTooltipText(desc);b.setAllCaps(false);b.setPadding(0,0,0,0);
   android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();g.setCornerRadius(dp(deck?6:11));g.setColor(color);
   b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33ffffff),g,null));
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(48),weight);lp.setMargins(dp(2),dp(2),dp(2),dp(2));line.addView(b,lp);
   b.setOnClickListener(v->action.run());return b;
+ }
+ final class LampPowerButton extends Button {
+  final android.graphics.drawable.Drawable icon;
+  LampPowerButton(){
+   super(PlayerPanel.this);
+   icon=getDrawable(getResources().getIdentifier("ir_power","drawable",getPackageName())).mutate();
+  }
+  @Override protected void onDraw(android.graphics.Canvas c){
+   super.onDraw(c);
+   int size=dp(25),x=(getWidth()-size)/2,y=(getHeight()-size)/2;
+   icon.setTint(getCurrentTextColor());icon.setBounds(x,y,x+size,y+size);icon.draw(c);
+  }
  }
  final class OrderButton extends Button {
   boolean random;
@@ -196,9 +233,19 @@ public class PlayerPanel extends Activity {
    tile(lists,"Плейлисты","Плейлисты AIMP",green,1.14f,()->send(8));
    tile(lists,"Поиск","Поиск в AIMP",green,.83f,()->search("*","Все плейлисты"));
    queueKey=tile(lists,"Очередь","Очередь пульта",green,1.18f,()->send(12));queueKey.setTextSize(13);
-   body=layout.right;infrared();reset();return;
+   tile(lists,"Лампа","Режимы света на FiiO",green,.92f,this::lightMenu);
+   body=layout.right;infrared();
+   body=card(layout.right,true);
+   LinearLayout lampKeys=strip();
+   tile(lampKeys,"⏻","Питание лампы",green,1,()->send(RemotePolicy.LIGHT_MANUAL,"TOGGLE"));
+   tile(lampKeys,"−","Предыдущий режим лампы",green,1,()->send(RemotePolicy.LIGHT_MANUAL,"PREV"));
+   tile(lampKeys,"+","Следующий режим лампы",green,1,()->send(RemotePolicy.LIGHT_MANUAL,"NEXT"));
+   tile(lampKeys,"♫","Запустить выбранную светомузыку",green,1,()->send(RemotePolicy.LIGHT_MANUAL,"RESUME"));
+   tile(lampKeys,"☰","Выбрать эффект светомузыки",slate,1,this::lightEffects);
+   reset();return;
   }
   label("FiiO  /  Bluetooth").setTextSize(24);
+  button("Лампа",()->startActivity(new Intent(this,LampPanel.class)));
   device=label("");showPhones();
   button("Доверенные телефоны · до 5",this::pick);
   label("Отметь свои телефоны. Список можно менять без остановки приёма.").setTextColor(0xffffbc70);local=label("");
@@ -262,7 +309,7 @@ public class PlayerPanel extends Activity {
   startForegroundService(new Intent(this,PlayerService.class));
  }
  void reset(){
-  generation++;PlayerService.close(current);current=null;queued=-1;busy=false;next=0;
+  generation++;PlayerService.close(current);current=null;queued=-1;waitingFavorite=null;busy=false;next=0;
   clear("");status(peer==null?"Выбери FiiO":"Подключение…",0xffffbc70);
  }
  void status(String msg,int color){link.setText("●  "+msg);link.setTextColor(color);}
@@ -280,6 +327,7 @@ public class PlayerPanel extends Activity {
   reset();status("Нет связи",0xffff917e);clear(reason);next=SystemClock.elapsedRealtime()+6000;
  }
  void render(String reply,android.graphics.Bitmap art){
+  QuickRemote.track(this,reply);
   String[] f=reply.split("\t",7);
   if(f.length!=7||!f[0].equals("S")){clear(reply);return;}
   base=Long.parseLong(f[1]);duration=Long.parseLong(f[2]);speed=Float.parseFloat(f[3]);stamp=SystemClock.elapsedRealtime();
@@ -341,25 +389,39 @@ public class PlayerPanel extends Activity {
  // Local two-step action: request the chosen list, then play its first token via MIR3.
  static final int PLAY_LIST=17;
  int running;
+ Runnable waitingFavorite;
  void send(int cmd){send(cmd,"");}
+ void notificationFavorite(String shownKey,String shownPeer,int shownMode){
+  QuickKeys.FavoriteRoute route=QuickKeys.panelFavorite(shownKey,shownPeer,shownMode,key,peer,selected);
+  if(route==QuickKeys.FavoriteRoute.SEND){send(7,shownKey);return;}
+  if(route==QuickKeys.FavoriteRoute.DROP){toast("Трек изменился · обнови мини-пульт");return;}
+  waitingFavorite=()->{
+   if(QuickRemote.enabled(this)&&QuickKeys.resolveFavorite(shownKey,shownPeer,shownMode,key,peer,selected,star.isEnabled())==QuickKeys.FavoriteRoute.SEND)send(7,shownKey);
+   else toast("Трек изменился или уже в избранном");
+  };
+  next=0;if(!busy)send(0);
+ }
  void send(int cmd,String arg){
   if(!visible)return;
   if(peer==null){toast("Выбери FiiO");return;}
+  String wireArg=cmd==7&&arg.isEmpty()?key:arg;
+  if(cmd==7&&(wireArg.isEmpty()||!key.equals(wireArg))){toast("Трек изменился");return;}
   if(busy){
-   if(cmd!=0){if(running==0&&queued<0){queued=cmd;queuedArg=arg;}else toast("Дождись ответа");}
+   if(cmd!=0){if(running==0&&queued<0){queued=cmd;queuedArg=wireArg;}else toast("Дождись ответа");}
    return;
   }
   if(adapter==null||(Build.VERSION.SDK_INT>=31&&checkSelfPermission("android.permission.BLUETOOTH_CONNECT")!=0)){
    failed("Разреши доступ через выбор устройства");return;
   }
   boolean fresh=current==null;
+  if(fresh&&QuickRemote.ownsTransport()){if(cmd!=0)toast("Дождись ответа FiiO");return;}
   try{
    if(!adapter.isEnabled()){failed("Включи Bluetooth");return;}
    BluetoothDevice remote=adapter.getRemoteDevice(peer);
    if(remote.getBondState()!=BluetoothDevice.BOND_BONDED){failed("Нет сопряжения");return;}
    if(fresh){status("Подключение…",0xffffbc70);current=remote.createRfcommSocketToServiceRecord(RemotePolicy.SERVICE);}
   }catch(Exception e){failed("Bluetooth недоступен");return;}
-  int dest=selected,epoch=generation;String expected=key,cached=artKey;
+  int dest=selected,epoch=generation;String cached=artKey;
   busy=true;running=cmd;if(cmd==7)star.setEnabled(false);
   BluetoothSocket socket=current;Runnable timeout=()->PlayerService.close(socket);ui.postDelayed(timeout,7000);
   new Thread(()->{
@@ -368,14 +430,22 @@ public class PlayerPanel extends Activity {
     if(fresh)socket.connect();
     DataOutputStream out=new DataOutputStream(socket.getOutputStream());
     out.writeInt(RemotePolicy.ART_MAGIC);out.writeByte(dest);out.writeByte(cmd==PLAY_LIST?9:cmd);
-    if(cmd==0)out.writeUTF(cached);else if(cmd>=7)out.writeUTF(cmd==7?expected:arg);out.flush();
+    if(cmd==0)out.writeUTF(cached);else if(cmd>=7)out.writeUTF(wireArg);out.flush();
     DataInputStream in=new DataInputStream(socket.getInputStream());result=in.readUTF();
     if(cmd==0)received=decode(RemotePolicy.readArt(in));
    }catch(Exception e){result=null;}
    android.graphics.Bitmap art=received;String reply=result;ui.post(()->{
     ui.removeCallbacks(timeout);if(epoch!=generation)return;
     busy=false;
-    if(reply==null){failed("Проверь приёмник на FiiO");return;}
+    if(reply==null){
+     if(RemotePolicy.lightCommand(cmd)){
+      failed("Нет подтверждения команды света");
+      if(visible)new AlertDialog.Builder(this).setTitle("Нет подтверждения команды света")
+       .setMessage("Проверь связь и включён ли приём на FiiO. Если сборка без управления лампой, сначала обнови MusicIR на FiiO. Перед повтором проверь состояние лампы: команда могла дойти без ответа.")
+       .setPositiveButton("Понятно",null).show();
+     }else failed("Проверь приёмник на FiiO");
+     return;
+    }
     status("FiiO · На связи",0xff75deb2);
     next=SystemClock.elapsedRealtime()+(cmd==0?3000:350);
     int pending=queued;queued=-1;
@@ -388,24 +458,34 @@ public class PlayerPanel extends Activity {
     if(cmd!=0){
      if(reply.equals("P")||reply.equals("Q")||reply.startsWith("P\n")||reply.startsWith("Q\n")||reply.startsWith("L\t")){
       try{menu(reply);}catch(NumberFormatException ex){toast("Ошибка списка");}
+     }else if(RemotePolicy.needsLightConsent(cmd,reply)&&visible){
+      new AlertDialog.Builder(this).setTitle("Светомузыка ещё не запущена")
+       .setMessage("Эффект выбран. На FiiO открой «Лампа» → «Запустить выбранный» и нажми «Начать». Пока сеанс открыт, эффекты можно менять с телефона.")
+       .setPositiveButton("Понятно",null).show();
      }else toast(reply);
      if(cmd<=4||cmd==10)star.setEnabled(false);return;
     }
     try{render(reply,art);}catch(NumberFormatException e){failed("Ошибка данных");return;}
-    if(pending==7&&(!key.equals(expected)||!star.isEnabled()))toast("Трек изменился или уже в избранном");
+    Runnable favoriteAfterStatus=waitingFavorite;waitingFavorite=null;
+    if(favoriteAfterStatus!=null){
+     if(pending<0){favoriteAfterStatus.run();return;}
+     toast("Выполняется другая команда · повтори ☆");
+    }
+    if(pending==7&&(!key.equals(queuedArg)||!star.isEnabled()))toast("Трек изменился или уже в избранном");
     else if(pending>0)send(pending,queuedArg);
    });
   },"MusicIR request").start();
  }
  static PlayerPanel activePanel;
- protected void onResume(){super.onResume();visible=true;refresh.run();
+ protected void onResume(){super.onResume();visible=true;
   if(!receiver()){
    activePanel=this;
-   if(QuickRemote.enabled(this))QuickRemote.show(this);
+   if(QuickRemote.enabled(this))QuickRemote.start(this);
    else if(!QuickRemote.prefs(this).getBoolean("quickOffered",false)){
     QuickRemote.prefs(this).edit().putBoolean("quickOffered",true).apply();quickSettings();
    }
   }
+  refresh.run();
  }
  protected void onPause(){if(activePanel==this)activePanel=null;visible=false;ui.removeCallbacks(refresh);if(!receiver())reset();super.onPause();}
 }
